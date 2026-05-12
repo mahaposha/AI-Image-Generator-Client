@@ -1,0 +1,140 @@
+// TODO 受信ファイルの保存先指定、プレビュー等
+// TODO GUIの管理のモジュール化
+// TODO 対話式の画像調整
+// TODO プロンプトのテンプレート保存＆読み出し
+// TODO クライアント側からサーバーのAPI設計
+
+// 変数宣言
+sdim output_exec, 32000
+sdim result_post_json, 1024, MAX_UPFILE_AMOUNT
+sdim DandD_path, 1024, MAX_UPFILE_AMOUNT
+
+// 定数の定義
+server_url = SERVER_URL_AND_PORT
+post_keyname = POST_KEY_NAME
+post_endpoint = POST_ENDPOINT_NAME
+
+// GUIのセット
+gui_setup
+
+// ドラッグアンドドロップの初期設定
+DandD_SetWindow 1
+DandD_SetLabel *DandD_label
+
+*main_loop
+	repeat
+		//--------------------
+		// 最前面表示チェック
+		//--------------------
+		if always_ontop != pre_top_mode {
+			// always_ontopのチェックが変わった場合
+			gsel 0, always_ontop + 1
+			pre_top_mode = always_ontop
+		}
+
+		//----------------------------
+		// ファイル送信モードチェック
+		//----------------------------
+		if ref_mode != pre_ref_mode {
+			// always_ontopのチェックが変わった場合
+			width SCREEN_X + (SCREEN_EXPANSION*ref_mode), SCREEN_Y
+			pre_ref_mode = ref_mode
+		}
+
+		//--------------------
+		// モード変更チェック
+		//--------------------
+		/* テロップや見出しに切り替えたときに、入力ボックスにテンプレートを反映させる */
+
+		await 50
+	loop
+
+//-------------------------
+// サーバーにAPIリクエスト
+//-------------------------
+*send_data
+	objenable send_button_id, 0
+	DandD_SetWindow 0
+	upfile_group_id = ""	// グループIDのリセット
+
+	/*******************************************/
+	/* ファイル参照モード (POSTでアップロード) */
+	/*******************************************/
+	if ref_mode = 1{
+		newmod request_upload, uploadFILE, server_url, post_endpoint, post_keyname, ref_chk, ref_filepath
+		if post_request_upload(request_upload, log_mesbox_id, server_mes) = 0{
+			// アップロード処理でエラー
+			delmod request_upload
+			objenable send_button_id, 1
+			DandD_SetWindow 1
+			goto *main_loop
+		}
+		upfile_group_id = get_upload_id(request_upload)	// サーバーから返却されたアップロードIDを格納
+		delmod request_upload
+		server_mes += "=============\n"
+	}
+
+	/***************************************/
+	/* APIリクエスト処理 (GETでリクエスト) */
+	/***************************************/
+	newmod request_api, requestAPI, server_url, prompt_input, ai_model_num, aspect_num, mode_num,  quality_num, make_amount_num, ref_mode, transparent_chk, upfile_group_id, output_dir
+	req_get_result = request_get_setup(request_api, log_mesbox_id, server_mes)
+
+	objenable send_button_id, 1
+	DandD_SetWindow 1
+	delmod request_api
+	goto *main_loop
+
+//-----------------
+// ファイル選択
+//-----------------
+*select_file
+	// 押されたbuttonの番号を判定
+	for i, 0, MAX_UPFILE_AMOUNT, 1
+		if ref_button_id(i) = stat: _break
+	next
+	
+	dialog "png|jpg|jpeg|bmp", 16
+	if stat = 1{
+		ref_filepath(i) = refstr
+		ref_filename(i) = getpath(ref_filepath(i), 8)	// パスからファイル名を抽出
+		objprm ref_mesbox_id(i), ref_filename(i)
+		ref_chk(i) = 1	// チェックボックスをON
+		objprm ref_chk_id(i), ref_chk(i)
+	}
+	return
+
+//------------------
+// プレビューモード
+//------------------
+*preview_mode
+	// 押されたbuttonの番号を判定
+	for i, 0, MAX_UPFILE_AMOUNT, 1
+		if preview_button_id(i) = stat: _break
+	next
+
+	preview_filepath = ref_filepath(i)
+
+	newmod preview_upfile, ImageFileDraw, 0, SCREEN_COLOR_RED, SCREEN_COLOR_GREEN, SCREEN_COLOR_BLUE
+	preview_result = scalable_image_draw(preview_upfile, preview_filepath, PREVIEW_POS_X, PREVIEW_POS_Y, PREVIEW_SIZE_X, PREVIEW_SIZE_Y)
+	if preview_result = 0:	dialog "画像プレビューに失敗しました"
+	delmod preview_upfile
+
+	// プレビュー先を短形で示す
+	color 255, 255, 255
+	boxf 920, 20, 920+10, (20+(35*(MAX_UPFILE_AMOUNT - 1)))+10
+	color 255, 0, 0
+	boxf 920, 20+(35*i), 920+10, (20+(35*i))+10
+	color
+	
+	return
+
+*DandD_label
+	// ドラッグアンドドラッグでファイル読込
+	DandD_amount = DandD_GetInfo(0)
+	repeat DandD_amount	//D&Dのファイル数
+		path_for_add = DandD_GetPath(cnt)
+		if append_filepath_list(path_for_add) = 0: break
+	loop
+
+	return
