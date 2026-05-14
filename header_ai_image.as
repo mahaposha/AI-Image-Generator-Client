@@ -1,6 +1,6 @@
 #define DEBUG_MODE_SWITCH 0
 
-#define TITLE_NAME "AIâÊëúê∂ê¨"
+#define TITLE_NAME "Maha AI Image Generator"
 #define SCREEN_X 560
 #define SCREEN_Y 520
 #define SCREEN_EXPANSION 400

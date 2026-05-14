@@ -22,32 +22,31 @@ DandD_SetWindow 1
 DandD_SetLabel *DandD_label
 
 *main_loop
-	repeat
-		//--------------------
-		// 最前面表示チェック
-		//--------------------
-		if always_ontop != pre_top_mode {
-			// always_ontopのチェックが変わった場合
-			gsel 0, always_ontop + 1
-			pre_top_mode = always_ontop
-		}
+	//--------------------
+	// 最前面表示チェック
+	//--------------------
+	if always_ontop != pre_top_mode {
+		// always_ontopのチェックが変わった場合
+		gsel 0, always_ontop + 1
+		pre_top_mode = always_ontop
+	}
 
-		//----------------------------
-		// ファイル送信モードチェック
-		//----------------------------
-		if ref_mode != pre_ref_mode {
-			// always_ontopのチェックが変わった場合
-			width SCREEN_X + (SCREEN_EXPANSION*ref_mode), SCREEN_Y
-			pre_ref_mode = ref_mode
-		}
+	//----------------------------
+	// ファイル送信モードチェック
+	//----------------------------
+	if ref_mode != pre_ref_mode {
+		// always_ontopのチェックが変わった場合
+		width SCREEN_X + (SCREEN_EXPANSION*ref_mode), SCREEN_Y
+		pre_ref_mode = ref_mode
+	}
 
-		//--------------------
-		// モード変更チェック
-		//--------------------
-		/* テロップや見出しに切り替えたときに、入力ボックスにテンプレートを反映させる */
+	//--------------------
+	// モード変更チェック
+	//--------------------
+	/* テロップや見出しに切り替えたときに、入力ボックスにテンプレートを反映させる */
 
-		await 50
-	loop
+	await 50
+	goto *main_loop
 
 //-------------------------
 // サーバーにAPIリクエスト
@@ -130,6 +129,7 @@ DandD_SetLabel *DandD_label
 	return
 
 *DandD_label
+	if ref_mode = 0: return
 	// ドラッグアンドドラッグでファイル読込
 	DandD_amount = DandD_GetInfo(0)
 	repeat DandD_amount	//D&Dのファイル数

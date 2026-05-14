@@ -145,6 +145,20 @@ goto *gui_setup_end // 関数定義の素通り
     }
     next
 
+    if search_bool = 0{
+        // リストに空きがない
+        dialog "アップロードリストに空きがありません"
+        return 0
+    }
+
+    repeat MAX_UPFILE_AMOUNT
+        if ref_filepath(cnt) = filepath_new {
+            // 同一ファイルが存在する
+            dialog "同一のファイルが既に格納されています\n" + filepath_new
+            return 0
+        }
+    loop
+
     if search_bool = 1 {
         // 非チェックが見つかっていればパスを格納
         ref_filepath(i) = filepath_new

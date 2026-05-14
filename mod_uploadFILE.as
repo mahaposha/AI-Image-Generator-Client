@@ -11,9 +11,10 @@
 //==========================================================
 #module "uploadFILE" server_url, endpoint_name, post_keyname, ref_chk, ref_filepath
 
-#define MAX_FILE_AMOUNT 10  // アップロードするファイルの最大個数
-#define GROUP_ID_LENGTH 12  // upload_IDの桁数
-#define TITLE_NAME "AI画像生成"
+#define MAX_FILE_AMOUNT 10          // アップロードするファイルの最大個数
+#define GROUP_ID_LENGTH 12          // upload_IDの桁数
+#define TITLE_NAME "Maha AI Image Generator"
+#define CURL_TIMEOUT_SEC 15 	    // curlのタイムアウト時間 (秒)
 
 #modinit str str_1, str str_2, str str_3, array array_1, array array_2
     // コンストラクタ(init処理)
@@ -45,17 +46,17 @@
 
 #modterm
     // デストラクタ (オブジェクト消滅時の処理)
-    log_update_post thismod, "アップロード処理を終了しました"
+    log_update thismod, "アップロード処理を終了しました"
 	title TITLE_NAME
     return
 
 /********************************************************/
-/* log_update_post log_mes :str
+/* log_update log_mes :str
 /* ログを追記したうえで、メッセージボックスを更新する
 /*
 /* log_line		:str	追加するログのテキストライン
 /********************************************************/
-#modfunc local log_update_post str str_1
+#modfunc local log_update str str_1
 	log_line = str_1
 
 	notesel log_mes
@@ -89,38 +90,42 @@
     return random_str
 
 /*********************************************************************/
-/* curl_upload_POST(request_URL :str) -> str
+/* curl_upload_POST(request_URL     :str
+                    key_name        :str
+                    upload_id       :str
+                    send_filepath   :str
+                    timeout_sec     :int) -> str
 /* Windows標準搭載のcurlで、POSTを使ってアップロードする
 /*
 /* request_url      : str	    サーバーURL (API名まで)
 /* key_name:        : str       サーバー側で受け取る時のキー名
 /* upload_id        : str       ファイルのグループ名 (リクエスト識別用)
 /* send_filepath    : str       送信するファイルのパス
+/* timeout_sec      : int       タイムアウト時間 (秒)
 /* [WARN] URLに & が含まれる際は "" で囲む 
 /**********************************************************************/
-#modcfunc curl_upload_POST str str_1, str str_2, str str_3
+#modcfunc curl_upload_POST str str_1, str str_2, str str_3, int int_1
     request_url = str_1
     post_keyname = str_2
     send_filepath = str_3
+    timeout_sec = int_1
     sdim result_exec, 4000
 	sdim output_curl, 4000
 
-    ; [curlコマンド]
-    ; -s				: プログレスバーを表示しない (pipeの挙動改善)
-    ; -X POST			: POSTメソッドで送信
-    ; -F				: multipart/form-data形式で送信（ファイル添付用）
-    ; "keyname=@..."	: Python側で受け取る時のキー名(keyname)と、送信するファイルのパス（@をつける）
-    log_update_post thismod, getpath(send_filepath, 8) + "を送信中.."
+    log_update thismod, getpath(send_filepath, 8) + "を送信中.."
     cmd = ""
-    cmd += "curl -s -X POST -F \"" + post_keyname + "=@" + send_filepath + "\" " 
+    cmd += "curl -s -X POST -F "
+    cmd += "\"" + post_keyname + "=@" + send_filepath + "\" " 
     cmd += "-F \"" + "reference_id=" + upload_id + "\" "
+    cmd += " --max-time " + str(timeout_sec) + " "
     cmd += request_url
-    log_update_post thismod, cmd
 
     pipeexec@ result_exec, cmd, 1   // NOTE @はグローバル空間を意味する (拡張命令の呼び出し)
+    if stat: return result_exec    // 実行エラー
+    
     repeat
         // pipegetで出力を得るまでループ
-        pipeget@ output_curl
+        pipeget@ output_curl    // 注: pipegetはプロセス終了まで回し続ける
         if stat = 0: break
         wait 10
     loop
@@ -142,7 +147,7 @@
             exist ref_filepath(cnt)
             if strsize < 0 {
                 // 指定パスにファイルが存在しない場合
-                log_update_post thismod, ref_filepath(cnt) + "が見つかりませんでした"
+                log_update thismod, ref_filepath(cnt) + "が見つかりませんでした"
                 upload_file_list(0) = ""    // 要素の最初に空文字列を代入 (エラー処理)
                 return 0
             }else{
@@ -202,28 +207,37 @@
     sdim upload_file_array, 1024, MAX_FILE_AMOUNT // アップロードファイルのパス群を格納
     sdim result_json, 32000   // サーバーから受信したJSONを格納
 
-    log_update_post thismod, "ファイルのアップロード処理を開始します.."
+    log_update thismod, "ファイルのアップロード処理を開始します.."
 
     post_request_num = check_upload_file(thismod)
     if post_request_num = 0{
-        log_update_post thismod, "POST: アップロードファイルが存在しません"
+        log_update thismod, "POST: アップロードファイルが存在しません"
         return 0
     }
-    log_update_post thismod, str(post_request_num) + "個のファイルを検出.."
+    log_update thismod, str(post_request_num) + "個のファイルを検出.."
 
     // 検出したファイルの個数だけPOSTする
     foreach upload_file_list
         if upload_file_list(cnt) = "": break 
-        result_json = curl_upload_POST(thismod, server_url + endpoint_name, post_keyname, upload_file_list(cnt)) + "\n"
+        result_json = curl_upload_POST(thismod, server_url + endpoint_name, post_keyname, upload_file_list(cnt), CURL_TIMEOUT_SEC) + "\n"
+        if result_json = "" {
+            log_update thismod, "curlの実行中にエラーが発生しました"
+		    return 0
+        }
         
         // 返却されたJSONを確認
         result_json_status = ""
         result_json_status = read_json_str(thismod, result_json, "status")
         if result_json_status != "completed"{
             // ステータスにcompleted以外が含まれている		
-			log_update_post thismod, "POST: 異常なレスポンスを検出"
-			log_update_post thismod, "status: " + read_json_str(json_line, "status")
-			log_update_post thismod, "message: " + read_json_str(json_line, "message")
+			log_update thismod, "POST: 異常なレスポンスを検出"
+            if read_json_str(thismod, result_json, "status") = ""{
+                // statusが空 (レスポンスなし)
+                log_update thismod, "サーバーから応答がありません"
+                return 0
+            }
+			log_update thismod, "status: " + read_json_str(thismod, result_json, "status")
+			log_update thismod, "message: " + read_json_str(thismod, result_json, "message")
 			return 0
         }
     loop
@@ -231,7 +245,7 @@
     // 最後に受け取ったJSONでupload_idを確認する
     responce_upload_id = read_json_str(thismod, result_json, "upload_id")
     if upload_id != responce_upload_id{
-        log_update_post thismod, "サーバー側のupload_idが一致していません"
+        log_update thismod, "サーバー側のupload_idが一致していません"
         return 0
     }
 

@@ -18,10 +18,11 @@
 
 #define AI_MODEL_AMOUNT 2					// AIのモデルの数
 #define AI_MODEL_NAME_LIST "gpt","gemini"	// モデル名
-#define TITLE_NAME "AI画像生成"	
+#define TITLE_NAME "Maha AI Image Generator"
 #define GET_ENDPOINT_NAME "request"			// GETリクエストのエンドポイント
 #define STATUS_ENDPOINT_NAME "status"		// ジョブステータス確認のエンドポイント
 #define WAIT_TIME_STATUS_CHECK 5000			// ステータス確認の待機時間
+#define CURL_TIMEOUT_SEC 10					// curlのタイムアウト時間 (秒)
 
 #modinit str str_1, str str_2, int int_1, int int_2, int int_3, int int_4, int int_5, int int_6, int int_7, str str_3, str str_4
 	// コンストラクタ(init処理)
@@ -59,23 +60,30 @@
 	return
 
 /*********************************************************/
-/* curl_request_GET(request_URL :str) -> str
+/* curl_request_GET(request_URL :str
+/*					timeout_sec	:int) -> str
 /* Windows標準搭載のcurlで、GETリクエストを要求する
 /* curlで得られたレスポンスを返す
 /*
 /* request_url : str	curlでリクエストするURL全文
+/* timeout_sec : int	タイムアウト時間 (秒)
 /*********************************************************/
-#modcfunc curl_request_GET str str_1
+#modcfunc curl_request_GET str str_1, int int_1
 	request_url = str_1
+	timeout_sec = int_1
 	sdim result_exec, 4000
 	sdim output_curl, 4000
 
 	cmd = ""
-	cmd += "curl -s " + request_url
+	cmd += "curl -s "
+	cmd += "--max-time " + str(timeout_sec) + " "
+	cmd += request_url
+
 	pipeexec@ result_exec, cmd, 1	// NOTE @はグローバル空間を意味 (拡張命令の呼び出し)
+	if stat: return result_exec    // 実行エラー
 	repeat
 		// pipegetで出力を得るまでループ
-		pipeget@ output_curl
+		pipeget@ output_curl	// 注: pipegetはプロセス終了まで回し続ける
 		if stat = 0: break
 		wait 10
 	loop
@@ -243,10 +251,13 @@
 
 	// リクエスト用URL生成
 	curl_url = "\"" + server_url + join_request_param(thismod, GET_ENDPOINT_NAME, prompt) + "\""
-	log_update thismod, curl_url
 
 	// curlを実行
-	received_data = curl_request_GET(thismod, curl_url)
+	received_data = curl_request_GET(thismod, curl_url, CURL_TIMEOUT_SEC)
+	if received_data = "" {
+		log_update thismod, "curlの実行中にエラーが発生しました"
+		return 0
+	}
 	log_update thismod, "curlが実行されました"
 
 	// ジョブIDの取得
@@ -264,7 +275,7 @@
 
 	repeat
 		await WAIT_TIME_STATUS_CHECK
-		received_data = curl_request_GET(thismod, curl_url)
+		received_data = curl_request_GET(thismod, curl_url, CURL_TIMEOUT_SEC)
 
 		if job_status_check(thismod, received_data) = 0{
 			// 終了ステータス処理
