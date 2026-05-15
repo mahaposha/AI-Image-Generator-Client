@@ -46,7 +46,7 @@
 
 #modterm
     // デストラクタ (オブジェクト消滅時の処理)
-    log_update thismod, "アップロード処理を終了しました"
+    log_update thismod, "アップロード処理を終了しました\n"
 	title TITLE_NAME
     return
 
@@ -58,12 +58,9 @@
 /********************************************************/
 #modfunc local log_update str str_1
 	log_line = str_1
-
-	notesel log_mes
-	noteadd log_line
+	log_mes += log_line
 	objprm mesbox_id, log_mes
 	sendmsg objinfo(mesbox_id, 2), $00B6, 0, 99999 ; キャレットを最下行に移動
-
 	return
 
 /************************************************/
@@ -112,7 +109,7 @@
     sdim result_exec, 4000
 	sdim output_curl, 4000
 
-    log_update thismod, getpath(send_filepath, 8) + "を送信中.."
+    log_update thismod, getpath(send_filepath, 8) + "を送信中..\n"
     cmd = ""
     cmd += "curl -s -X POST -F "
     cmd += "\"" + post_keyname + "=@" + send_filepath + "\" " 
@@ -147,7 +144,7 @@
             exist ref_filepath(cnt)
             if strsize < 0 {
                 // 指定パスにファイルが存在しない場合
-                log_update thismod, ref_filepath(cnt) + "が見つかりませんでした"
+                log_update thismod, ref_filepath(cnt) + "が見つかりませんでした\n"
                 upload_file_list(0) = ""    // 要素の最初に空文字列を代入 (エラー処理)
                 return 0
             }else{
@@ -180,6 +177,7 @@
 		return ""
 	}
 	jsonclose@
+    nkfcnv@ result_str, result_str, "-c"	// 改行コードをWindows仕様(CRLF)に
 	return result_str
 
 
@@ -207,21 +205,21 @@
     sdim upload_file_array, 1024, MAX_FILE_AMOUNT // アップロードファイルのパス群を格納
     sdim result_json, 32000   // サーバーから受信したJSONを格納
 
-    log_update thismod, "ファイルのアップロード処理を開始します.."
+    log_update thismod, "ファイルのアップロード処理を開始します..\n"
 
     post_request_num = check_upload_file(thismod)
     if post_request_num = 0{
-        log_update thismod, "POST: アップロードファイルが存在しません"
+        log_update thismod, "POST: アップロードファイルが存在しません\n"
         return 0
     }
-    log_update thismod, str(post_request_num) + "個のファイルを検出.."
+    log_update thismod, str(post_request_num) + "個のファイルを検出..\n"
 
     // 検出したファイルの個数だけPOSTする
     foreach upload_file_list
         if upload_file_list(cnt) = "": break 
         result_json = curl_upload_POST(thismod, server_url + endpoint_name, post_keyname, upload_file_list(cnt), CURL_TIMEOUT_SEC) + "\n"
         if result_json = "" {
-            log_update thismod, "curlの実行中にエラーが発生しました"
+            log_update thismod, "curlの実行中にエラーが発生しました\n"
 		    return 0
         }
         
@@ -230,14 +228,14 @@
         result_json_status = read_json_str(thismod, result_json, "status")
         if result_json_status != "completed"{
             // ステータスにcompleted以外が含まれている		
-			log_update thismod, "POST: 異常なレスポンスを検出"
+			log_update thismod, "POST: 異常なレスポンスを検出\n"
             if read_json_str(thismod, result_json, "status") = ""{
                 // statusが空 (レスポンスなし)
-                log_update thismod, "サーバーから応答がありません"
+                log_update thismod, "サーバーから応答がありません\n"
                 return 0
             }
-			log_update thismod, "status: " + read_json_str(thismod, result_json, "status")
-			log_update thismod, "message: " + read_json_str(thismod, result_json, "message")
+			log_update thismod, "status: " + read_json_str(thismod, result_json, "status") + "\n"
+			log_update thismod, "message: " + read_json_str(thismod, result_json, "message") + "\n"
 			return 0
         }
     loop
@@ -245,7 +243,7 @@
     // 最後に受け取ったJSONでupload_idを確認する
     responce_upload_id = read_json_str(thismod, result_json, "upload_id")
     if upload_id != responce_upload_id{
-        log_update thismod, "サーバー側のupload_idが一致していません"
+        log_update thismod, "サーバー側のupload_idが一致していません\n"
         return 0
     }
 

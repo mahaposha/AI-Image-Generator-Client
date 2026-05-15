@@ -55,7 +55,7 @@
 
 #modterm
 	// デストラクタ (オブジェクト消滅時の処理)
-	log_update thismod, "接続処理を終了しました"
+	log_update thismod, "接続処理を終了しました\n"
 	title TITLE_NAME
 	return
 
@@ -135,11 +135,12 @@
 	jsongets@ job_mes, "message", json_pnt
 	//jsongets@ job_id, "job_id", json_pnt
 	jsonclose@
+	nkfcnv@ job_mes, job_mes, "-c"
 
 	switch job_status
 		case "error"
 			// エラーが返却されたとき
-			log_update thismod, "GET: サーバーからエラーを受信.."
+			log_update thismod, "GET: サーバーからエラーを受信..\n"
 			log_update thismod, job_mes
 			return 0
 			swbreak
@@ -154,13 +155,13 @@
 			swbreak
 		case "completed"
 			// 画像生成が完了
-			log_update thismod, "GET: 画像生成が完了しました"
+			log_update thismod, "GET: 画像生成が完了しました\n"
 			return 0
 			swbreak
 		default
 			// 未定義のステータス
-			log_update thismod, "GET: 未定義のメッセージを受信.."
-			log_update thismod, "status:" + job_status
+			log_update thismod, "GET: 未定義のメッセージを受信..\n"
+			log_update thismod, "status:" + job_status + "\n"
 			log_update thismod, "message:" + job_mes
 			return 0
 			swbreak
@@ -210,6 +211,7 @@
 		return ""
 	}
 	jsonclose@
+	nkfcnv@ result_str, result_str, "-c"	// 改行コードをWindows仕様(CRLF)に
 	return result_str
 
 /********************************************************/
@@ -220,12 +222,9 @@
 /********************************************************/
 #modfunc local log_update str str_1
 	log_line = str_1
-
-	notesel log_mes
-	noteadd log_line
+	log_mes += log_line
 	objprm mesbox_id, log_mes
 	sendmsg objinfo(mesbox_id, 2), $00B6, 0, 99999 ; キャレットを最下行に移動
-
 	return
 
 /*********************************************************/
@@ -240,12 +239,12 @@
 	log_mes = str_1
 
 	title "..通信中"
-	log_update thismod, server_url + "に接続します..."
+	log_update thismod, server_url + "に接続します...\n"
 
 	// プロンプトの文字列をエンコード
 	prompt = linebreak_encode(thismod, prompt_input)
 	if prompt = "" {
-		log_update thismod, "プロンプトが入力されていません"
+		log_update thismod, "プロンプトが入力されていません\n"
 		return 0
 	}
 
@@ -255,22 +254,22 @@
 	// curlを実行
 	received_data = curl_request_GET(thismod, curl_url, CURL_TIMEOUT_SEC)
 	if received_data = "" {
-		log_update thismod, "curlの実行中にエラーが発生しました"
+		log_update thismod, "curlの実行中にエラーが発生しました\n"
 		return 0
 	}
-	log_update thismod, "curlが実行されました"
+	log_update thismod, "curlが実行されました\n"
 
 	// ジョブIDの取得
 	job_id = read_json_str(thismod, received_data, "job_id")
 	if job_id = "" {
-		log_update thismod, "ジョブIDが正しく発行されませんでした"
+		log_update thismod, "ジョブIDが正しく発行されませんでした\n"
 		return 0
 	}
-	log_update thismod, "job_id: " + job_id
+	log_update thismod, "job_id: " + job_id + "\n"
 
 	// ジョブステータスの確認
 	curl_url = server_url + STATUS_ENDPOINT_NAME + "?job_id=" + job_id
-	log_update thismod, "ジョブステータスを確認しています.."
+	log_update thismod, "ジョブステータスを確認しています..\n"
 	pre_job_mes = ""
 
 	repeat
